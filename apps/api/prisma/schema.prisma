@@ -1,0 +1,114 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+model Submission {
+  id        String       @id @default(cuid())
+  language  String
+  code      String
+  createdAt DateTime     @default(now())
+  run       AnalysisRun?
+  user      User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId    String?
+}
+
+model AnalysisRun {
+  id           String   @id @default(cuid())
+  submissionId String   @unique
+  createdAt    DateTime @default(now())
+  status       String
+
+  syntaxValid Boolean
+  rawResult   Json
+
+  submission Submission @relation(fields: [submissionId], references: [id])
+  issues     Issue[]
+
+  issueProgress    IssueProgress[]
+  issueOccurrences IssueOccurrence[]
+}
+
+model Issue {
+  id    String      @id @default(cuid())
+  runId String
+  run   AnalysisRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  type     String
+  severity String
+  title    String
+  message  String
+
+  lineStart Int?
+  lineEnd   Int?
+
+  explanation    String?
+  consequence    String?
+  minimalFixPlan String?
+  confidence     Float?
+  hintSteps      Json?
+  correctedCode  String?
+
+  // ✅ ADD THIS
+  progress IssueProgress[]
+
+  createdAt        DateTime          @default(now())
+  issueOccurrences IssueOccurrence[]
+}
+
+model IssueProgress {
+  id       String @id @default(cuid())
+  issueId  String
+  runId    String
+  revealed Int    @default(0) // number of hints revealed
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  issue Issue       @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  run   AnalysisRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([issueId, runId])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String?
+  authProvider String   @default("supabase")
+  supabaseId   String?  @unique
+
+  createdAt DateTime @default(now())
+
+  // ✅ add opposite relations
+  submissions       Submission[]
+  issueOccurrences  IssueOccurrence[]
+}
+
+
+model IssueOccurrence {
+  id      String @id @default(cuid())
+  userId  String
+  runId   String
+  issueId String
+
+  // stable signature for recurrence
+  fingerprint String
+  pattern     String
+  severity    String
+  type        String
+  title       String
+
+  createdAt DateTime @default(now())
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run   AnalysisRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  issue Issue       @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, fingerprint])
+}
